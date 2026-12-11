@@ -1,0 +1,27 @@
+# 验证矩阵 —— 每行：检查名<TAB>验证命令[<TAB>mode]（退出码 0 = 通过）
+# mode: 缺省=exit0 过；silent=退出0且无输出才过（治恒0假绿）；cache=确定性检查按指纹复用 PASS。
+# 顺序纪律（失败暴露速度排序）：毫秒级快检查在前、慢检查垫底；改行序前先 VERIFY_TIMING=1 量化。
+# 本文件是你的考卷：按禁区纪律，增删改须经你确认。空矩阵 verify 直接 exit 1（防空转）。
+
+# ── harness 自检（保障这套机构自身完好，建议保留）──
+syntax-bash	sh -c 'for f in scripts/*.sh tests/*.sh; do bash -n "$f" || exit 1; done'	silent
+skill-dir-layout	sh -c 'test -z "$(ls .pi/skills/*.md 2>/dev/null)"'	silent
+skill-has-skillmd	sh -c 'for d in .pi/skills/*/; do [ -f "$d/SKILL.md" ] || { echo "缺 $d/SKILL.md"; exit 1; }; done'	silent
+agents-nonempty	sh -c 'for f in .pi/agents/*.md; do [ -s "$f" ] || { echo "空文件 $f"; exit 1; }; done'	silent
+extensions-present	sh -c 'for f in .pi/extensions/harness-status.ts .pi/extensions/harness-guard.ts .pi/extensions/harness-stop.ts .pi/extensions/harness-diag.ts .pi/extensions/harness-checkpoint.ts; do [ -s "$f" ] || { echo "缺 $f"; exit 1; }; done'	silent
+syntax-ts	sh -c 'for f in .pi/extensions/harness-*.ts; do bash scripts/diag.sh "$f" || exit 1; done'	silent
+lang-neutral	sh -c '! grep -iE "cargo|npm |npx|pytest|go test|mvn|gradle" scripts/*.sh'	silent
+
+# ── 流程卫生（harness 自带副作用防线）：任务编号不出任务文档域，见 architecture.md §5.3 ──
+# 注册表=任务标题首 token 编号（裸 P0–P3 内置跳过）；无任务文档/注册表空=静默过；撞名进 .harness/taskid-allow.txt 豁免（裸 ID=全域；ID+TAB+路径前缀=仅历史文件）
+task-id-leak	bash scripts/taskid-leak.sh	silent
+
+# ── 按项目启用（取消注释并按你的栈改写；空命令=直接 FAIL）──
+# go-test	go test ./...
+# lint	npm run lint
+# fmt	gofmt -l .	silent
+# harness-test	bash tests/harness_test.sh	cache   # 套件断言含模板资产，裁剪后启用
+
+# ── wf 应用验证（按失败暴露速度排序）──
+syntax-js	node --check wf.js	
+unit-tests	node --test

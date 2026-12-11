@@ -1,0 +1,6 @@
+# 禁区命令 —— 每行一个片段，harness-guard 扩展命中即 deny（阶段 2 字节级兜底）。
+# 词边界匹配（rm -rf 形式），注释/文档里提到禁区词不会误伤。
+# 内置禁区（rm -rf / git push --force / git reset --hard）在 .pi/extensions/harness-guard.ts 的 DENY 矩阵——唯一权威源（代码层，删不掉）。
+# 本文件是「用户自定义禁区」层：追加你的项目级禁区，每行一条（示例：docker system prune）。逐行命中即拒。
+# DB 高危（DROP TABLE / DELETE FROM）在 ASK 矩阵（先问后做），不在本文件——AGENTS.md 禁区 1 语义是"未经用户确认禁止"，
+# 确认后应可执行；若你的项目要求绝对禁止，可加回本文件（deny）。

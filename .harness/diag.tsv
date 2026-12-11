@@ -1,0 +1,9 @@
+# diag.tsv —— 项目侧多语言诊断表（harness-diag 编辑回路的语言接入点；格式与语义见 USAGE.md 2.6）
+# 格式：<glob><TAB><命令模板>，# 注释；表序即优先级，首个匹配行生效；表优先覆盖内置（.sh/.bash/.ts）。
+# 语义：命令 rc0 但有输出 = 失败（治 gofmt -l 类假绿）；检查器缺失 = 「诊断未完成」提醒（不假绿、不拦编辑）。
+# 示例（消费项目按自身语言取消注释；模板保持语言中立，本文件全注释 = 仅内置规则生效）：
+# *.go	gofmt -l
+# *.rs	rustfmt --check --edition 2021
+# *.py	python3 -m py_compile
+# *.ts	tsc --noEmit -p .
+# ↑ 注：表行会静默关闭同 glob 的内置检查——命令必须真实有效，勿用 true 类占位（评审 P3-5 footgun 提醒）
