@@ -2,3 +2,4 @@
 # 对应阶段 2「E2E 强制先写用例」：行为/接口变更必须先有验收测试，路径加到这里。
 # 本仓库（harness 模板）的验收套件即 tests/harness_test.sh：缺失 = 阻塞交付。
 tests/harness_test.sh
+wf.test.mjs

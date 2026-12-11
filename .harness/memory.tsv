@@ -1,0 +1,1 @@
+M000	测试文件整体挂在模块加载期（SyntaxError: Identifier already declared），10 条用例一条没跑——不是断言失败是双份用例拼接	往一个可能已被并行会话改动的文件追加内容前，没先看 git status/工作区现状；工单代码已由他人完成，我又按自己设计追加了同主题测试块	删除重复追加块，保留既有实现与用例（冲突以先到实现为准），node --test 10/10 绿	写任何测试文件前先 git status --short 该文件——有未提交改动=存在他人工作，先读现状再动笔	node --check wf.test.mjs
