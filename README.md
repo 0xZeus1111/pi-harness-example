@@ -3,7 +3,7 @@
 一个刻意小到 30 行的词频 CLI（`wf`），用来演示 [pi-coding-harness](https://github.com/0xZeus1111/pi-coding-harness) 的四阶段工单纪律：
 propose（人批方案）→ apply（TDD 红绿）→ deliver（机械闸门）→ archive（全程留痕）。
 
-> 用法：`node wf.js README.md`；只看头部词：`node wf.js --top 5 --min 2 README.md`（非法值非零退出）；只看高频词：`node wf.js --top 10 README.md`、`node wf.js --min 2 README.md`（可组合，先过滤后取前 N）
+> 用法：`node wf.js README.md`；只看高频词：`node wf.js --top 5 --min 2 README.md`（先过滤后取前 N；非法参数 stderr 报错、非零退出）
 
 ## How this repo demonstrates the harness（5 anchors / 读这份仓库的 5 个锚点）
 
