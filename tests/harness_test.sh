@@ -1319,6 +1319,9 @@ grep -q '2/6' "$OUT" || { echo "  ❌ FAIL 有证据后应越过配置面进入�
 rm -f "$OUT"; rm -rf "$FAKE" "$NG" "$E2E"
 echo "  ✅ PASS confgate-config-tamper-block"
 
+# 本组钉模板仓自身规约接线（architecture §5.4/skill/AGENTS/清单对账）——消费者仓的规约文件属用户域、
+# 形态由消费者决定，整格为模板资产自检：非模板仓自跳过（消费者升级后套件启用即绿的守卫面）
+if is_template_repo; then
 echo "== T34: 反 flaky 测试条款——规约单源 + 评审轴/索引接线 + 收口纪律措辞 =="
 grep -qE '^### 5\.4' "$ROOT/.harness/architecture.md" || { echo "  ❌ FAIL architecture.md 缺 §5.4 节（反 flaky 条款单源）"; exit 1; }
 SEC=$(awk '/^### 5\.4/{f=1; next} /^#{1,3} /{f=0} f' "$ROOT/.harness/architecture.md")
@@ -1338,6 +1341,9 @@ DOC_SET=$(awk '/^3\. \*\*禁止静默修改/,/必须经用户确认/' "$ROOT/AGE
 [ -n "$CONF_SET" ] || { echo "  ❌ FAIL confgate 清单解析为空（改动格式须同步本钉）"; exit 1; }
 [ "$CONF_SET" = "$DOC_SET" ] || { echo "  ❌ FAIL 清单漂移：confgate=[$CONF_SET] vs AGENTS.md 禁区3=[$DOC_SET]"; exit 1; }
 echo "  ✅ PASS anti-flaky-clause-wired"
+else
+  echo "  （非模板仓：跳过规约接线自检格）"
+fi
 
 echo "== T35: verify-cache v2 三要素（fp/head/at）+ 旧格式视为无缓存 + 单源接线 =="
 FAKE=$(mktemp -d)

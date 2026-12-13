@@ -20,7 +20,7 @@ task-id-leak	bash scripts/taskid-leak.sh	silent
 # go-test	go test ./...
 # lint	npm run lint
 # fmt	gofmt -l .	silent
-harness-test	bash tests/harness_test.sh	cache   # 套件断言含模板资产，裁剪后启用
+harness-test	bash tests/harness_test.sh	cache
 
 # ── wf 应用验证（按失败暴露速度排序）──
 syntax-js	node --check wf.js	
