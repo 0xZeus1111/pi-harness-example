@@ -9,8 +9,8 @@
 # 表格式（对齐 checks.tsv）：`glob<TAB>命令模板`，# 注释；执行 = FILE=<path> sh -c '<命令> "$FILE"'
 #   （文件名经环境变量尾参传递，不进命令字符串——diag.tsv 信任级 = checks.tsv，不另加转义层）
 # 表命令语义：rc=127 → 2；rc=0 但输出非空 → 1（"输出即失败"同 checks.tsv silent 模式，治 gofmt -l 类假绿）；其余非零 → 1
-# 同文件多行命中 → 表序首行生效（D4）；坏行（缺 TAB/空命令/空 glob）→ 该行跳过且本轮降 2 标注行号，其余规则照常（fail-safe）
-# glob 语义 = bash 模式匹配：`*` 跨 `/`（`src/*.go` 含子目录，评审 P2-4 注明）
+# 同文件多行命中 → 表序首行生效；坏行（缺 TAB/空命令/空 glob）→ 该行跳过且本轮降 2 标注行号，其余规则照常（fail-safe）
+# glob 语义 = bash 模式匹配：`*` 跨 `/`（`src/*.go` 含子目录）
 # 依赖不变式：仅 bash 与 node（pi 运行环境自带），不含语言专属命令——专属命令属消费项目的表内容，不属模板
 set -u
 f="${1:?usage: diag.sh <file>}"
@@ -20,7 +20,7 @@ result=0
 badlines=""
 matched_cmd=""
 
-emit_limited() {  # 报错截断至 20 行（纯 bash 内建，空 PATH 可用）；空入参零输出（评审 P3-2 防噪音空行）
+emit_limited() {  # 报错截断至 20 行（纯 bash 内建，空 PATH 可用）；空入参零输出（防噪音空行）
   [ -n "$1" ] || return 0
   local i=0 l
   while IFS= read -r l || [ -n "$l" ]; do
@@ -32,7 +32,7 @@ $1
 EOF
 }
 
-fail_with_name() {  # rc1 统一出口：文件名为头 + 截断报错（评审 code-judo 收敛三连重复）
+fail_with_name() {  # rc1 统一出口：文件名为头 + 截断报错（code-judo：三连重复收敛单出口）
   echo "$f:" >&2
   emit_limited "$out" >&2
   result=1
@@ -58,7 +58,7 @@ if [ -f "$TABLE" ]; then
   done < "$TABLE"
 fi
 
-# ── 2a) 表命中：执行声明命令（不跑内置——表优先仲裁；文件不存在同内置语义 rc2，评审 P3-1） ──
+# ── 2a) 表命中：执行声明命令（不跑内置——表优先仲裁；文件不存在同内置语义 rc2） ──
 if [ -n "$matched_cmd" ]; then
   if [ ! -f "$f" ]; then
     echo "诊断未完成：文件不存在 $f" >&2
@@ -74,8 +74,8 @@ if [ -n "$matched_cmd" ]; then
     fi
   fi
 else
-  # ── 2b) 无表匹配：内置分派。逐字节兼容声明（AC2/评审 P1-1）：
-  #   .sh 失败输出 = 9b8905c 原样（bash -n 报错自带文件名，不另缀）；.ts 带文件名为 G1 评审 P2 既定 ──
+  # ── 2b) 无表匹配：内置分派。以下输出逐字节兼容既有契约，改动须给迁移理由：
+  #   .sh 失败输出 = 9b8905c 原样（bash -n 报错自带文件名，不另缀）；.ts 带文件名为既定行为 ──
   case "$f" in
     *.sh|*.bash)
       if [ ! -f "$f" ]; then echo "诊断未完成：文件不存在 $f" >&2; result=2

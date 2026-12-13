@@ -32,13 +32,25 @@ done
 
 pass=0; fail=0; total=0; failed_names=""; test_hit=0
 
+# rep name status [suffix] —— 结果呈报统一出口（normal/--state/required/guard_empty 四分支归并；
+#   --state 只落状态行不动计数=旧口径；suffix 原样拼接含所需空格，输出文案逐字节不变）
+rep() {
+  if [ "$STATE" -eq 1 ]; then printf '%s\t%s\n' "$1" "$2"; return; fi
+  if [ "$2" = "PASS" ]; then
+    pass=$((pass+1)); [ "$QUIET" -eq 0 ] && echo "✅ $1"
+  else
+    fail=$((fail+1)); failed_names="$failed_names $1"
+    [ "$QUIET" -eq 0 ] && echo "❌ $1${3:-}"
+  fi
+}
+
 # mode=cache —— 确定性检查按内容指纹复用上次 PASS（语言无关，与 silent/exit 正交）：
 #   键 = scripts/fingerprint.sh 单一实现（tracked diff + untracked 内容；checks.tsv 属 tracked，改命令即改键）；
 #   命中须工作区对 git 可见——cache 只能标给不读 gitignored 产物（dist/生成物）的确定性检查，
 #   且 .gitignore 必须排除 .harness/verify-cache*（缓存产物自身不得进指纹域，否则永不命中）。
 #   FAIL 永不缓存；--no-cache / --test 聚焦 / 非 git 仓（指纹空）一律绕过（fail-safe = 重跑，绝不静默放行）。
 #   局限：工具链版本不进键——升级编译器/linter 后应 --no-cache 强制跑一次；
-#   键含 HEAD 哈希（F1 已修，2026-12-02 裁决 B）：提交/切分支后指纹必变 → 首轮设意失效重跑，非缺陷。
+#   键含 HEAD 哈希：提交/切分支后指纹必变 → 首轮设意失效重跑，非缺陷。
 CACHE_F="$ROOT/.harness/verify-cache.checks"
 WS_FP=""; WS_FP_READY=0
 ensure_fp() { # 惰性：仅当真的出现 cache 行才付一次全量指纹（baseline --state 在大仓不该白跑 diff）
@@ -76,10 +88,10 @@ run_check() {
   fi
   total=$((total+1))
   local t0=$SECONDS
-  # 首轮捕获输出写临时文件（2026-12-08 回灌：失败详情零重跑裁决，但换掉命令替换）：
+  # 首轮捕获输出写临时文件（失败详情零重跑，故不用命令替换）：
   #   out=$(cmd 2>&1) 是管道，须等所有持写端 fd 的进程关闭才返回——闸门命令若泄漏
   #   不自行重定向的后台进程，verify 永久挂起；文件变体 bash -c 一退即取 rc，
-  #   孤儿持 fd 不影响返回，失败详情仍零重跑（评审 P2-2，T24 leaky 用例钉）。
+  #   孤儿持 fd 不影响返回，失败详情仍零重跑（T24 leaky 用例钉）。
   local outf="" rc
   outf=$(mktemp "${TMPDIR:-/tmp}/harness-verify.XXXXXX" 2>/dev/null) || outf=""
   if [ -n "$outf" ]; then
@@ -92,24 +104,14 @@ run_check() {
   if [ "$rc" -eq 0 ] && { [ "$mode" != "silent" ] || [ ! -s "$outf" ]; }; then ok=1; fi
   [ "${VERIFY_TIMING:-0}" = 1 ] && [ "$QUIET" -eq 0 ] && [ "$STATE" -eq 0 ] && echo "   [$name] $((SECONDS-t0))s" >&2
   # 结果落盘：cache 项 PASS 才记。--state 路径同样落盘——deliver 的"单次 verify --state
-  # + baseline check --from"依赖此预热逐项缓存，否则交付主路径永不填缓存（2026-12-03 回灌）
+  # + baseline check --from"依赖此预热逐项缓存，否则交付主路径永不填缓存
   if [ "$NOCACHE" -eq 0 ] && [ -z "$TEST" ] && [ "$mode" = "cache" ]; then
     if [ "$ok" -eq 1 ]; then fp_store "$name" PASS; else fp_store "$name" FAIL; fi
   fi
-  if [ "$STATE" -eq 1 ]; then
-    [ "$ok" -eq 1 ] && printf '%s\tPASS\n' "$name" || printf '%s\tFAIL\n' "$name"
-    [ -n "$outf" ] && rm -f "$outf"
-    return
-  fi
-  if [ "$ok" -eq 1 ]; then
-    pass=$((pass+1)); [ "$QUIET" -eq 0 ] && echo "✅ $name"
-  else
-    fail=$((fail+1)); failed_names="$failed_names $name"
-    if [ "$QUIET" -eq 0 ]; then
-      echo "❌ ${name}"
-      # 失败详情首轮捕获零重跑（文件已含 stdout+stderr；exit 与 silent 同路径）
-      if [ -n "$outf" ] && [ -s "$outf" ]; then sed 's/^/   /' "$outf" | head -3; fi
-    fi
+  if [ "$ok" -eq 1 ]; then rep "$name" PASS; else rep "$name" FAIL; fi
+  # 失败详情首轮捕获零重跑（文件已含 stdout+stderr；exit 与 silent 同路径；--state 不呈报详情=旧口径）
+  if [ "$STATE" -eq 0 ] && [ "$ok" -ne 1 ] && [ "$QUIET" -eq 0 ] && [ -n "$outf" ] && [ -s "$outf" ]; then
+    sed 's/^/   /' "$outf" | head -3
   fi
   [ -n "$outf" ] && rm -f "$outf"
 }
@@ -120,12 +122,7 @@ run_check() {
 guard_empty() {
   local name="$1"
   total=$((total+1))
-  if [ "$STATE" -eq 1 ]; then
-    printf '%s\tFAIL\n' "$name"
-  else
-    fail=$((fail+1)); failed_names="$failed_names $name"
-    [ "$QUIET" -eq 0 ] && echo "❌ ${name} （命令为空——结构性假绿：bash -c \"\" 恒 exit 0。检查 checks.tsv / memory.tsv 是否 TAB 分隔、命令非空）"
-  fi
+  rep "$name" FAIL " （命令为空——结构性假绿：bash -c \"\" 恒 exit 0。检查 checks.tsv / memory.tsv 是否 TAB 分隔、命令非空）"
 }
 
 # 1) 必选文件/目录（--test 聚焦时跳过：目标是单项检查）
@@ -135,13 +132,7 @@ if [ -z "$TEST" ] && [ -f .harness/required-files.txt ]; then
     case "$f" in \#*) continue ;; esac
     name="required:$f"
     total=$((total+1))
-    if [ -e "$f" ]; then
-      if [ "$STATE" -eq 1 ]; then printf '%s\tPASS\n' "$name"
-      else pass=$((pass+1)); [ "$QUIET" -eq 0 ] && echo "✅ $name"; fi
-    else
-      if [ "$STATE" -eq 1 ]; then printf '%s\tFAIL\n' "$name"
-      else fail=$((fail+1)); failed_names="$failed_names $name"; [ "$QUIET" -eq 0 ] && echo "❌ ${name}（先写用例再实现）"; fi
-    fi
+    if [ -e "$f" ]; then rep "$name" PASS; else rep "$name" FAIL "（先写用例再实现）"; fi
   done < .harness/required-files.txt
 fi
 

@@ -2,7 +2,7 @@
 //
 // 每轮 agent 循环前把 harness 状态注入 system prompt 的 `harness-status` 节：
 // 验证矩阵 / 必选文件 / 踩坑记忆 / 任务进度 / 基线快照 / 最近提交 / 交付判据。
-// 任务进度（T-G2）：current.md 未勾项经 scripts/tasklist.sh 提取注入——长任务/compaction 后
+// 任务进度：current.md 未勾项经 scripts/tasklist.sh 提取注入——长任务/compaction 后
 // “做到哪了”不靠模型自觉；无 current.md 零注入（Direct 模式零噪音）。
 // 用 sections 原地 diff（保缓存），比整段替换 system prompt 更优。
 
@@ -21,7 +21,7 @@ function tsvCount(file: string): number {
   }
 }
 
-// 任务进度（T-G2）：解析单一实现在 scripts/tasklist.sh（与 guard/deliver 同判定，扩展只格式化）
+// 任务进度：解析单一实现在 scripts/tasklist.sh（与 guard/deliver 同判定，扩展只格式化）
 function taskProgress(): string[] {
   if (!existsSync(".harness/tasks/current.md")) return [];
   let out: string;

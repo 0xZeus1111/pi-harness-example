@@ -10,6 +10,9 @@
 #   core 形不用 -i：否则 s4 类短形误配十六进制/URL（结构性假红）。
 # 扫描域：git tracked + untracked（不含 gitignored），排除任务文档域(.harness)/规则域(.pi)/
 #   模板元文件(CHANGELOG/LICENSE/.gitignore)/构建与运行产物；本脚本自身排除（防自噬）。
+#   路径取用强制 core.quotePath=false：CI runner 默认 true 会把非 ASCII 路径输出为带引号
+#   八进制转义串，使排除前缀与命中匹配双双失配（本地绿/CI 红的跨环境误报根因）；
+#   确定性不依赖运行者 git 配置。
 # 豁免：.harness/taskid-allow.txt —— 裸行 `<ID>` = 全域豁免（长期领域撞名词）；
 #   `ID<TAB>路径前缀` = 仅历史文件豁免（同 ID 新文件泄漏仍红）。理由写独立注释行。
 # 性能：合并 alternation 一次全树粗筛候选，再逐编号精判（无泄漏仓毫秒级）。
@@ -33,7 +36,7 @@ if [ -f "$ALLOW" ] && [ -n "$ids" ]; then
 fi
 [ -n "$ids" ] || exit 0
 
-files=$( { git ls-files; git ls-files --others --exclude-standard; } 2>/dev/null | sort -u | grep -vE "$EXCLUDE" )
+files=$( { git -c core.quotePath=false ls-files; git -c core.quotePath=false ls-files --others --exclude-standard; } 2>/dev/null | sort -u | grep -vE "$EXCLUDE" )
 [ -n "$files" ] || exit 0
 
 # 粗筛 alternation（-i 只为缩小候选集；精判规则见下）
@@ -44,7 +47,7 @@ cand=$(printf '%s\n%s\n' "$content_cand" "$name_cand" | grep -v '^[[:space:]]*$'
 [ -n "$cand" ] || exit 0
 
 TAB=$(printf '\t')
-# 注册表小写集（含 core 形）：camel 命中若实为更长在册编号的完整 token（如 T-G3 匹配到 T-G3F），
+# 注册表小写集（含 core 形）：扫短编号时命中的整词若本身就是在册编号（如扫 S1 实际命中在册的 S1F 整词），
 # 交给该编号自身精判，防短编号把长编号的每次出现误报成拼接形
 reglower=$(printf '%s\n' "$ids" | awk '{ print tolower($0); c=tolower($0); gsub(/[-_ ]/,"",c); print c }' | sort -u | tr '\n' ' ')
 rc=0

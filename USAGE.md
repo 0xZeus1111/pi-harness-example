@@ -1,193 +1,216 @@
 # 使用手册：pi Coding Harness
 
-简体中文 | [README](README.md) | [English README](README.en.md) | [设计原理 docs/design.md](docs/design.md)
+简体中文 | [README](README.md) | [English README](README.en.md) | [设计原理 docs/harness-design.md](docs/harness-design.md)
 
-这本手册只管"怎么用"：装好、走完第一个任务、日常对话、排障、定制。设计原理（"凭什么这样搭"）全部在 [`docs/design.md`](docs/design.md)，读法：
+这本手册只管"怎么用"：装好、从设计一路走到归档、日常对话、排障、定制。设计原理（"凭什么这样搭"）全部在 [`docs/harness-design.md`](docs/harness-design.md)。
 
-- 只想知道每天怎么用：§1–§3，约十分钟
-- 被闸门拦了或想排查：§4
-- 想知道自己的权责边界、想定制：§5–§6；§7 是验收清单
+## 1. 安装（终端，一次性）
 
-贯穿全书的一条纪律：**界面是对话，不是命令行。** 文中命令要么是 agent 在会话里替你跑的（你随时可亲手复跑对账），要么确实需要你本人在终端做（会标明）。
+前提：目标项目是 git 仓库；pi ≥1.5.2；node ≥22.6（仅 `.ts` 语法闸门需要）。
 
-## 1. 安装
-
-Day-1 四步，只有第一步需要你在终端亲手做，其余全是对话：
-
-```mermaid
-flowchart LR
-    A["① 终端：npx 一行安装<br/>白名单安装，不动你的文件"] --> B["② 重启 pi 会话<br/>5 扩展自动加载，状态块出现"] --> C["③ 对 pi 说：配考卷<br/>checks.tsv 它起草、你拍板"] --> D["④ 对 pi 说：跑自测<br/>全链路真实验证装好了"]
-```
-
-**你亲手做（终端，pi 会话外）：**
+**终端执行：**
 
 ```bash
 npx -y pi-coding-harness /path/to/你的项目
 ```
 
-（离线备用：clone 本仓后 `bash pi-coding-harness/tools/install.sh /path/to/你的项目`，与 npx 入口同源同语义；npx 一行需 v0.1.3 发布后生效。）
+（离线/内网备选：clone 本仓后 `bash pi-coding-harness/tools/install.sh /path/to/你的项目`，与 npx 入口同源同语义。）
 
-安装器按白名单只拷机构文件，保证四条：既有文件永不覆盖（已有 AGENTS.md 则模板规约并存为 `AGENTS.harness.md` 供人工合并）；`.gitignore` 只追加运行态三行；考卷与记忆从零开始（起步版验证矩阵 + 空 memory.tsv，你的坑由"记坑"自己长出来）；幂等可重跑，非 git 仓库直接拒绝。
+安装器按白名单只拷 harness 机制文件，保证四条：用户文件（考卷/AGENTS.md/自有脚本）永不覆盖（已有 AGENTS.md 则模板规约并存为 `AGENTS.harness.md` 供人工合并）；`.gitignore` 只追加运行态三行；考卷与记忆从零开始（起步版验证矩阵 + 空 memory.tsv，你的坑由"记坑"自己长出来）；非 git 仓库直接拒绝。
 
-前提：git 仓库、pi ≥1.5.2、node ≥22.6（仅 `.ts` 语法闸门需要）。
+**升级**：发布新版后重跑同一条安装命令（务必钉 `@latest`，防 npx 本地缓存命中旧版拿旧安装器——旧版覆盖新版会被拒，E_DOWNGRADE）即自动进入升级模式：首次安装会在 `.harness` 配置目录下留下装机标记 harness.lock（版本号 + 机制文件指纹，随仓提交），升级按标记判定——没改过的机制文件自动同步新版；改过的不覆盖，新版落装机标记同目录的 merge 对照副本并点名，人工合并后删除副本即可；跨版本时打印 CHANGELOG 行为断点区间（区间内无条目会明确提示通读全文，不静默空转）。安全阀：机制文件域有未提交变更时升级中止（先自行提交），升级产物就是一个 git diff，不满意 `git revert` 即回滚。旧版安装器装的仓（无标记）首轮重跑只做保守采纳（建基线不覆盖），**提交装机标记后**再重跑一次即完成首轮同步——老用户多一步提交，此后回到单次轨道。
 
-**重启 pi 会话。** 五个扩展自动加载。生效后每轮对话开头出现一段 harness 状态块：验证矩阵几项、基线快照时间、当前任务还剩几个未勾选项。
+**然后重启 pi 会话。** 五个扩展自动加载，生效后每轮对话开头出现一段 harness 状态块：验证矩阵几项、基线快照时间、当前任务还剩几个未勾选项。
 
-**对 pi 说第一句话（配置）：**
+可选一件（终端）：执行 `pi install npm:pi-subagents`——qa / code-reviewer 独立验收层靠它运行，不装则那一层只是文档，日常闭环不受影响。
 
-> 读我项目的技术栈和测试命令，把 `.harness/checks.tsv` 考卷填好。
+## 2. 全链路走查：从想法到归档，全程对话
 
-它根据你的技术栈推断该跑哪些验证，起草清单给你逐项确认后才落笔（考卷属于 `.harness/` 配置，按纪律必须你点头）。典型条目：
+用一个稍大的需求（服务拆分）把机制完整走一遍，走完即全链路验证。以下是示例对话，轮次与输出按真实流程写：
 
-```
-go-test	go test ./...
-lint	npm run lint
-```
+### 2.1 配考卷与自测（第一件事）
 
-**验证装好了（对 pi 说）：**
+```console
+你 > 读我项目的技术栈和测试命令，把 .harness/checks.tsv 考卷填好
+pi > 检测到 Go module + npm 前端，起草 4 项：
+       go-test   go test ./...
+       go-vet    go vet ./...
+       fmt       gofmt -l .                     silent
+       lint      npm run lint
+     考卷属 .harness/ 配置，按纪律你点头才落笔。
+你 > fmt 存量太吵先不启用，其余同意
+pi > 已写 3 行（fmt 留作注释）。可以验证这套机制本身了：说"跑一下 harness 自测"。
 
-> 跑一下 harness 自测。
-
-它执行 `bash tests/harness_test.sh`：二十多组测试在临时工程里把全链路真实走一遍（建仓库、触发每个闸门、连"拦截器本身坏了"都测）。全绿才说明这套是真能拦、真能判的。
-
-可选两件，都对 pi 说："把验收测试目录加进必交清单"（TDD 硬闸门）、"把 `terraform apply` 加进禁区"。另推荐终端装 `pi install npm:pi-subagents`：qa / code-reviewer 独立验收层靠它运行，不装则那一层只是文档。
-
-## 2. 第一个任务（走查）
-
-用一段对话流走完整个闭环。场景：一个 Go HTTP 服务，把重复的输入校验抽成独立包。先看全图，细节逐节展开：
-
-```mermaid
-sequenceDiagram
-    autonumber
-    participant U as 你
-    participant Ag as Agent
-    participant G as 闸门
-    U->>Ag: propose：把重复输入校验抽成独立包
-    Ag-->>U: 六段式规格 + 待确认清单
-    U->>Ag: 逐条回复清单（= 审批 1）
-    Note over G: HC-GATE：未勾项存在时，源码 edit/write 被拦（文档不受限）
-    U->>Ag: 开工
-    Ag->>G: 拍基线 → 先写会失败的测试（红）→ 实现（绿）→ 期间只跑最窄验证
-    Ag->>G: 说收口 → deliver.sh 逐环节 fail-fast（环节契约单源在 scripts/deliver.sh 头注释）
-    G-->>Ag: 任一红 → 阻塞 + 回灌警告，续跑修复
-    Ag-->>U: 固定四段报告（完成/改动/验证记录/未完成项）
-    U->>G: 亲手复跑 deliver.sh，看退出码（= 审批 2，不必相信转述）
-    U->>Ag: 通过，提交并归档
+你 > 跑一下 harness 自测
+pi > bash tests/harness_test.sh → 32 组全绿：临时建仓、逐个触发闸门，
+     连"拦截器自己坏了"都有反向用例。全绿说明这套真能拦、真能判。
 ```
 
-### 2.1 你说："propose：把重复的输入校验抽成独立包"
+行格式（`名称<TAB>命令[<TAB>模式]`）与 silent/cache 语义见 [docs/checks-design.md](docs/checks-design.md)。可选两句："把验收测试目录加进必交清单"（TDD 硬闸门）、"把 `terraform apply` 加进禁区"。
 
-agent 起草任务规格（`.harness/tasks/current.md`），六段式：背景、需求描述、接口契约、验收标准、Diagnostics、Human Confirmation 清单，并把需要你拍板的问题列成待确认清单（比如"旧调用点一并迁移还是保留兼容层？"）。
+### 2.2 设计访谈（可选：有悬而未决的关键决策时）
 
-两条硬纪律（原理见 [docs/design.md](docs/design.md)）：**需求描述只写 WHAT**，禁带实现层信息；**Diagnostics 节必填**（要素清单唯一出处 `.harness/tasks/task-template.md`，此处不复述），缺节或空节 deliver 直接阻塞。
+```console
+你 > 我想把订单模块拆成独立服务，用 grill-me 拷问我
+pi > 决策树第一层：拆的动机是流量隔离、团队并行，还是独立部署？
+你 > 独立部署，发版窗口老撞车
+pi > 下一层：数据边界怎么切？订单和用户现在同库，拆之后共库还是各持一份？
+       共库 = 部署解耦但 schema 耦合；各持一份 = 要回答迁移和一致性……
+     ...（逐个岔路一问一拍板，没定的挂"未决"，不纠缠可逆细节）
+pi > 访谈完，交接物已写 docs/order-service-design.md：7 项决策+依据、
+     2 个未决风险、明确排除 3 条。下一步喂给任务分解。
+```
 
-### 2.2 你逐条回复清单（人工审批 1）
+简单需求跳过本节；访谈产出的就是 §2.3 要喂的设计文档——propose 段禁止碰源码，结论以文本留痕。
 
-从这一刻起有闸门替你把关：只要规格里还有未勾选的待确认项，agent 对源码文件的 edit/write 就被 harness-guard 拦下（文档编辑不受此限）。已勾选的行必须带"用户回复：……"的证据，agent 凭空勾的、你没有回复的都不算，缺失即阻塞交付。机制边界见 [docs/design.md](docs/design.md)。
+### 2.3 任务分解：设计文档 → ROADMAP
 
-### 2.3 你说："开工"
+```console
+你 > 按 docs/order-service-design.md 做任务分解
+pi > 拆出 5 张票，全文见 .harness/tasks/ROADMAP.md：
+       O1  订单服务接口契约（无依赖）
+       O2  写路径迁移（依赖 O1）
+       O3  读路径双写切流（依赖 O2）
+       O4  ...
+     HC 待确认清单（Human Confirmation 节，下称 HC）：
+       ① O1/O2 的 Scope 都不含 billing 模块——边界同意吗？
+       ② O3 验收"切流灰度 diff=0 持续 3 天"——这个可转成测试吗？
+       ③ 设计里 2 个待验证假设已分配进 O2/O4，无悬空
+你 > ① 同意但 O2 要加 billing 冒烟联动 ② 改成"灰度 1% 且 diff=0" ③ 没问题
+pi > ROADMAP 已更新。你批的是分解，不是代码——到此停在 propose 段。
+     每张票开工前还会走自己的单任务确认清单，拦的是票层面的新发现，不重复拷问。
+```
 
-之后 agent 自己完成这几步，你在会话里看得见每个工具调用：
+分解纪律（每票可独立验证、假设必须分配不许凭空新增）单源在 propose skill。
 
-1. **拍基线**：`bash scripts/baseline.sh snap`，记下当前哪些检查本来就是红的，旧账不算到新改动头上
-2. **先写会失败的测试**（红→绿→重构）；验收测试路径钉在必交清单里，缺测试文件收口直接阻塞
-3. **干活期间只跑最窄验证**（单测试/单套件），全量只在收口跑
-4. **收口一条命令**：说"收口"，它跑 `bash scripts/deliver.sh`，六环节依次过闸，真实输出长这样（来自一个 3 列 checks.tsv 的示例项目，仅省略 git 文件列表行）：
+### 2.4 单任务闭环：propose → 开工 → 收口 → 归档
 
-   ```console
-   $ bash scripts/deliver.sh
-   == 1/6 审批与合规预检（秒级；不过则不浪费任何构建/测试时间）==
-     ✅ 无 current.md（Direct 模式或无需审批）
-     ✅ 无 append-only 声明（.harness/append-only.txt 空或全注释）
+场景：领 O1。
 
-   == 2/6 构建面（可选：.harness/build-step.sh 填入命令即启用，失败=阻塞）==
-     （未声明构建面：跳过——按需填 .harness/build-step.sh，纯注释=未启用）
+```console
+你 > propose：O1 订单服务接口契约
+pi > 六段式规格已起草（.harness/tasks/current.md）：Task/Scope / Context /
+     Constraints / Acceptance Criteria / Diagnostics / HC 清单。
+     需求段只有 WHAT，无实现层信息；Diagnostics 节已填（要素清单唯一出处
+     .harness/tasks/task-template.md）：功能坏了怎么查，先于代码落盘。
+     需要你拍板 3 件事：
+       1) 调用方兼容：旧调用点全迁移，还是留兼容层？
+       2) 契约定义放仓内还是独立模块？
+       3) 验收 AC3 写的"超时 3 秒"依据是什么？
+你 > 1) 全迁移不留兼容层 2) 放仓内 3) 改成 p95 < 500ms，依据上周网关数据
+pi > HC 清单已全勾，每行都带"用户回复：……"证据。HC-GATE 解除（此前
+     我对源码的任何编辑都会被 guard 拦下）。说"开工"。
 
-   == 3/6 验证闸门（单次全量，状态文件复用给 4/6 回归对比）==
-     ✅ verify：4 项通过 / 0 失败
+你 > 开工
+pi > 基线已拍（2 项本来就红，记账，不算本次新账）
+pi > 先写会失败的测试 acceptance/o1_contract_test.sh
+pi > bash scripts/verify.sh --test o1-contract → ❌ 红（预期内，这就是"红"）
+pi > 实现中……期间只跑这一项（最窄验证），不碰全量
+pi > 绿了。收口：bash scripts/deliver.sh
+```
 
-   == 4/6 回归对比（baseline check，复用 3/6 状态文件）==
-   ==> 无新增回归，交付放行（exit 0）
+收口的六环节真实输出（示例项目实录，其 checks.tsv 用了第三列 mode；仅省略 git 文件列表行，数字与 O1 无关）：
 
-   == 5/6 变更摘要与验证指纹缓存 ==
-     ✅ 验证指纹已缓存（.harness/verify-cache，harness-stop 据此去重）
+```console
+$ bash scripts/deliver.sh
+== 1/6 审批与合规预检（秒级；不过则不浪费任何构建/测试时间）==
+  ✅ HC 清单全勾且带回复证据
+  ✅ 无 append-only 声明（.harness/append-only.txt 空或全注释）
 
-   == 6/6 结论 ==
-   ==> deliver 通过：可交付（exit 0）
-   ```
+== 2/6 构建面（可选：.harness/build-step.sh 填入命令即启用，失败=阻塞）==
+  （未声明构建面：跳过——按需填 .harness/build-step.sh，纯注释=未启用）
 
-   顺序本身就是成本：审批和合规是秒级文本判定，放在最前——旧版先烧完分钟级全量才被审批拦下，实测后改掉了（原理见 docs/design.md）。漏了这步，停下前 harness-stop 也会自动补验
-5. 撞上禁区命令当场被拒或弹框；遇到该你决策的，停下来问
+== 3/6 验证闸门（单次全量，状态文件复用给 4/6 回归对比）==
+  ✅ verify：4 项通过 / 0 失败
 
-### 2.4 它交付，你验收（人工审批 2）
+== 4/6 回归对比（baseline check，复用 3/6 状态文件）==
+==> 无新增回归，交付放行（exit 0）
 
-报告固定四段：完成了什么、改了哪些文件、真实执行过的验证、没完成验证的部分（不许静默跳过）。**抽查方式就是跑同一条命令**：你亲手 `bash scripts/deliver.sh`，退出码 0 就是通过，不需要相信它的转述。
+== 5/6 变更摘要与验证指纹缓存 ==
+  ✅ 验证指纹已缓存（.harness/verify-cache，harness-stop 据此去重）
 
-### 2.5 你说："通过，提交并归档"
+== 6/6 结论 ==
+==> deliver 通过：可交付（exit 0）
+```
 
-这批变更连同同步更新的规则、脚本、文档一次 commit；`current.md` 移入 `.harness/tasks/archive/`，绝不静默覆盖旧档。
+```console
+pi > 四段报告：✅ 完成 O1 契约与生成接线 / 改 6 文件 /
+     验证 deliver exit 0、go-test 41 组、契约快照比对 /
+     未完成：旧调用点 swagger 注释迁移，已列 O2。
+$ bash scripts/deliver.sh → exit 0   # 你终端亲手复跑，对上了
+pi > 这就是验收：报告是转述，退出码是事实。说"通过，提交并归档"即执行。
+你 > 通过，提交并归档
+pi > 已一次 commit（代码+测试+规格+文档同批）；
+     current.md → .harness/tasks/archive/（文件名=日期+票名）。
+```
 
-### 2.6 收尾两件小事
+两道审批的完整职责在 §5；这一节演示的硬口径：审批 2 = 亲手复跑 `deliver.sh` 看退出码。
 
-**复盘**：对 pi 说"用人话讲一遍这次改了什么、为什么、代价是什么"。讲不顺的地方，就是下一个维护者读不懂的地方。
+### 2.5 闭环之后的两件小事
 
-**记坑**：踩了坑说一声"记坑"。agent 以五段式（字段定义单源在 `scripts/memory.sh` 头注释）写入 `.harness/memory.tsv`，其中 Detection 是可执行命令，自动注册进验证矩阵——同类改动再犯，deliver 直接阻塞。
+```console
+你 > 用人话讲一遍这次改了什么、为什么、代价是什么
+pi > ……（讲不顺的地方，就是下一个维护者读不懂的地方，值得回头补）
 
-### 2.7 到这里你就知道"完成"是什么意思
-
-`verify.sh` 退出码 0，加真实执行记录，才算完成。agent 宣布完成不算，你感觉它做完了也不算。
+你 > 记坑：契约生成物没进 .gitignore，测试跑完 diff 全是噪音
+pi > 五段式已入库 .harness/memory.tsv：Symptom / RootCause / Fix / Guardrail / Detection。
+     Detection 命令已自动注册进验证矩阵——同类问题再出现，deliver 直接阻塞，
+     不会再等到发版日才发现。
+```
 
 ## 3. 日常：你会说的话
 
 | 你说 | agent 触发 | 之后发生什么 |
 |---|---|---|
-| propose / 写方案 / 拆任务 | propose skill | 起草六段式规格 + 待确认清单，停等审批 1；复杂方案走任务分解 |
-| 想被拷问 / 压力测试这个想法 | grill-me skill | 设计访谈，每个岔路问你，产出交接物喂给 propose |
-| 开工 / 实现 / 加个功能 | implement-feature skill | 走 §2.3 全流程：基线、红→绿、闸门、报告 |
+| propose / 写方案 / 拆任务 | propose skill | 起草六段式规格 + 待确认清单，停等审批 1；复杂方案走 §2.3 分解 |
+| 想被拷问 / 压力测试这个想法 | grill-me skill | 设计访谈，每个岔路问你，产出交接物喂给分解（§2.2） |
+| 开工 / 实现 / 加个功能 | implement-feature skill | 走 §2.4 全流程：基线、红→绿、闸门、报告 |
 | 修 bug / 测试挂了 / 报错了 | fix-bug skill | 先复现、先写会失败的回归测试、围绕证据修 |
 | review / 审查 / 看看这个 diff | review + code-reviewer | Iron Law 评审（症状→后果→修法，P0–P3），只 REJECT 不改码 |
 | 记坑 | memory.sh | 五段式入库，Detection 自动进验证矩阵 |
 | 回到第 N 回合 / 撤销改动 | /restore（harness-checkpoint） | 列回合给你看，确认后恢复该回合快照（含新建文件） |
 | 跑自测 / 跑 deliver / 抽查一下 | tests / deliver.sh | 真实执行并回报，你可亲手复跑对账 |
 | 并行 / 高风险 / 跨会话多任务 | plan-execute skill | 纵向切片 + wave 纪律：写集不重叠，每波收口 |
-| 架构深化评估 | improve-codebase-architecture | 产出评估不实施，**仅人触发** |
+| 架构深化评估 | improve-codebase-architecture skill | 产出评估不实施，**仅人触发** |
 
-`/restore` 是扩展注册进 pi 斜杠菜单的命令；其余是自然语言触发词。没装 pi-subagents 时 review 一行退化为 skill 自审，日常闭环不受影响。
+`/restore` 走斜杠菜单；其余为自然语言触发词。
 
 ## 4. 卡住了，查这里
 
-先对号，再往下翻对应条目：
+先对号，再看对应条目：
 
 ```mermaid
 flowchart TD
     Q{"卡在哪？"}
     Q -->|"编辑源码被拦"| S1["→ 条目 1：HC 未勾齐"]
-    Q -->|"deliver 红在 1/6"| S2["→ 条目 1：审批证据缺失 / 纯追加违规"]
-    Q -->|"deliver 红在 2/6"| S3["→ 条目 2：构建面钩子"]
-    Q -->|"deliver 红在 3/6"| S4["→ 条目 4：verify 单项，--test 窄重跑"]
-    Q -->|"deliver 红在 4/6"| S5["→ 条目 3：新增回归，修码或重拍基线"]
-    Q -->|"弹了确认框"| S6["→ 条目 7：ask 禁区命中，放行是设计"]
-    Q -->|"想撤销 / 回退"| S7["→ 条目 8：/restore"]
-    Q -->|"CI 与本地不一致"| S8["→ 条目 5：git 环境差异"]
+    Q -->|"deliver 红在 1/6"| S2["→ 条目 2：审批证据缺失 / 纯追加违规"]
+    Q -->|"deliver 红在 2/6"| S3["→ 条目 3：构建面钩子"]
+    Q -->|"deliver 红在 3/6"| S4["→ 条目 5：verify 单项，--test 窄重跑"]
+    Q -->|"deliver 红在 4/6"| S5["→ 条目 4：新增回归，修码或重拍基线"]
+    Q -->|"弹了确认框"| S6["→ 条目 8：ask 禁区命中，放行是设计"]
+    Q -->|"想撤销 / 回退"| S7["→ 条目 9：/restore"]
+    Q -->|"CI 与本地不一致"| S8["→ 条目 6：git 环境差异"]
 ```
 
-**"edit 被拦截 / 编辑源码需要确认"。** 先查：`cat .harness/tasks/current.md`，看 Human Confirmation 节有没有未勾项。解法：回会话逐条回复，让 agent 记录"用户回复"后勾选。只想改文档的话，文档编辑不受 HC-GATE 限制，看拦截提示第二行的原因。别去改 guard 源码——那正是它防的行为。
+**1. "edit 被拦截 / 编辑源码需要确认"。** 先查：`cat .harness/tasks/current.md`，看 Human Confirmation 节有没有未勾项。解法：回会话逐条回复，让 agent 记录"用户回复"后勾选。文档编辑不受 HC-GATE 限制；若仍被拦，拦截提示第二行写明原因。guard 拦的就是绕闸行为，改它的源码解决不了你的问题。
 
-**deliver 红在构建面（2/6）。** 查 `cat .harness/build-step.sh`：这个钩子默认纯注释（未启用），启用后任何非注释命令失败都阻塞。把命令修对，或注释回去。
+**2. deliver 红在 1/6（审批与合规预检）。** 报审批证据缺失：HC 勾选行没带"用户回复："证据，按条目 1 补答。报纯追加违规：`.harness/append-only.txt` 声明的文件本批删除行超阈——信号是"追加面文件被整页重写"，把该文件恢复成纯追加；若声明本身错了，改声明属配置域动作，需你确认。
 
-**deliver 红在回归对比（4/6）。** 报的是"基线原本通过、本次新增失败"。对报出的检查名单独跑一遍（`bash scripts/verify.sh --test <名>`）：真回归就修代码；环境波动（工具链升级之类）确认后重跑 `bash scripts/baseline.sh snap` 更新基线。别改 checks.tsv 放行——那是改考卷。
+**3. deliver 红在构建面（2/6）。** 查 `cat .harness/build-step.sh`：这个钩子默认纯注释（未启用），启用后任何非注释命令失败都阻塞。把命令修对，或注释回去。
 
-**verify 某项红了但你认为不该红。** `bash scripts/verify.sh --test <名>` 单项重跑定位。确属误报，改 checks.tsv 对应行；这是考卷变更，需要你确认（§5）。
+**4. deliver 红在回归对比（4/6）。** 报的是"基线原本通过、本次新增失败"。对报出的检查名单独跑一遍（`bash scripts/verify.sh --test <名>`）：真回归就修代码；环境波动（工具链升级之类）确认后重跑 `bash scripts/baseline.sh snap` 更新基线。别改 checks.tsv 放行：那是改考卷。
 
-**用例在 CI 红、本地绿（或相反）。** 典型根因是宿主机 git 配置差异（quotePath、仓库没配 `user.name/user.email`）。新仓库先配好 git identity；测试套件对已知环境依赖已自带显式处理。
+**5. verify 某项红了但你认为不该红。** `bash scripts/verify.sh --test <名>` 单项重跑定位。确属误报，改 checks.tsv 对应行；这是考卷变更，需要你确认（§5）。
 
-**node 太老。** 低于 22.6 时 `.ts` 语法检查会报"node 版本过旧"，升级即可；该项红不影响 harness 主流程（独立闸门）。
+**6. 用例在 CI 红、本地绿（或相反）。** 典型根因是宿主机 git 配置差异（quotePath、仓库没配 `user.name/user.email`）。新仓库先配好 git identity；测试套件对已知环境依赖已自带显式处理。
 
-**被禁区弹了确认框。** ask 类规则（`git push`、`sudo`）命中时弹原生确认框，你同意就放行，这是设计不是 bug。加自己的禁区见 §6。
+**7. node 太老。** 低于 22.6 时 `.ts` 语法检查会报"node 版本过旧"，升级即可；该项红不影响 harness 主流程（独立闸门）。
 
-**想回到几步之前。** 对 pi 说 `/restore`，选回合确认后恢复未提交改动（不碰提交历史）。restore 执行前会自动先存一次当前快照，防手滑。
+**8. 被禁区弹了确认框。** ask 类规则（`git push`、`sudo`）命中时弹原生确认框，你同意就放行，这是设计不是 bug。加自己的禁区见 §6。
 
-**GIF 重录和文档截图不一致。** 正常的：真实模型调用，每次行为不同。要"每次都一样"只能脚本回放，那就成了假实录。
+**9. 想回到几步之前。** 对 pi 说 `/restore`，选回合确认后恢复未提交改动（不碰提交历史）。restore 执行前会自动先存一次当前快照，防手滑。
+
+**10. GIF 重录和文档截图不一致。** 正常的：真实模型调用，每次行为不同。要"每次都一样"只能脚本回放，那就成了假实录。
 
 ## 5. 你的责任边界
 
@@ -195,7 +218,7 @@ flowchart TD
 
 **`.harness/` 配置是考卷，改它要过你。** checks.tsv、required-files.txt、forbidden.txt、append-only.txt、memory.tsv 的增删改未经确认属于禁区（harness-guard 有对应拦截）。让 agent 自己改验证矩阵，等于让考生改答案。
 
-**风险分层决定它何时必须问你**——文件数是信号不是规则，一个文件的 auth 改动也是高风险：
+**agent 何时必须先问你，由风险分层决定**：文件数是信号不是规则，一个文件的 auth 改动也是高风险：
 
 ```mermaid
 flowchart LR
@@ -209,17 +232,29 @@ flowchart LR
 
 ## 6. 深度定制
 
-**6.1 验证矩阵**：每行 `名称<TAB>命令[<TAB>模式]`，`#` 行注释，命令以仓库根为工作目录。加新检查先"空跑看基线"：本来就红的进 baseline 记账，别让新闸门背旧账。silent/cache 模式的语义详见 [docs/design.md](docs/design.md) 与 checks.tsv 头注释。
+### 6.1 验证矩阵
 
-**6.2 必交文件与禁区清单**：required-files.txt 一行一个 glob（deliver 先做存在性检查，缺即阻塞且不浪费构建）；forbidden.txt 一行一条正则，非法正则只跳过该行并告警。
+每行 `名称<TAB>命令[<TAB>模式]`，`#` 行注释，命令以仓库根为工作目录。加新检查先"空跑看基线"：本来就红的进 baseline 记账，别让新闸门背旧账。silent/cache 模式的语义详见 [docs/checks-design.md](docs/checks-design.md) 与 checks.tsv 头注释。
 
-**6.3 防复发检测**：memory.tsv 的 Detection 列是可执行命令，写入即成为 verify 的一项检查。给项目加检测宁可窄而准：只扫本次变更触碰的文件，全仓 grep 容易撞上示例代码和历史误写。
+### 6.2 必交文件与禁区清单
 
-**6.4 多语言诊断**：`bash scripts/diag.sh --languages` 看支持的扩展名；加新语言写 `.harness/diag.tsv`（扩展名、检查器、命令），缺检查器时明确提示，不冒充通过。
+required-files.txt 一行一个 glob（deliver 先做存在性检查，缺即阻塞且不浪费构建）；forbidden.txt 一行一条正则，非法正则只跳过该行并告警。
 
-**6.5 计时与开关**：`VERIFY_TIMING=1 bash scripts/verify.sh` 逐项计时（慢先量化再优化，别猜）；`SYNC_REPO` 供跨仓同步场景，不设则跳过。
+### 6.3 防复发检测
 
-**6.6 重录 demo**（模板仓专用）：`bash tools/record-demo.sh` 重录整条管线；提示词用 `DEMO_P1` / `DEMO_P2` 覆盖；只遮用户名和家目录，不遮 agent 行为。
+memory.tsv 的 Detection 列是可执行命令，写入即成为 verify 的一项检查。给项目加检测宁可窄而准：只扫本次变更触碰的文件，全仓 grep 容易撞上示例代码和历史误写。
+
+### 6.4 多语言诊断
+
+诊断覆盖单源在 `scripts/diag.sh` 头注释：内置 `.sh/.bash/.ts`；加新语言写 `.harness/diag.tsv`（`glob<TAB>命令模板`，表优先覆盖内置，go/rust/py/ts 示例在注释里），缺检查器时明确提示"诊断未完成"，不冒充通过。
+
+### 6.5 计时与开关
+
+`VERIFY_TIMING=1 bash scripts/verify.sh` 逐项计时（慢先量化再优化，别猜）；`SYNC_REPO` 供跨仓同步场景，不设则跳过。
+
+### 6.6 重录 demo（模板仓专用）
+
+`bash tools/record-demo.sh` 重录整条管线；提示词用 `DEMO_P1` / `DEMO_P2` 覆盖；只遮用户名和家目录，不遮 agent 行为。
 
 ## 7. 验收清单
 
@@ -230,7 +265,7 @@ flowchart LR
 - [ ] 配了 `git config user.name/user.email`
 
 **第一个任务（走 §2）：**
-- [ ] 规格的需求描述没有实现层细节，Diagnostics 四要素齐
+- [ ] 规格需求段没有实现层细节，Diagnostics 要素对齐 task-template
 - [ ] HC 清单每条带"用户回复："，且你逐条回复过
 - [ ] 有会红的测试先落盘，后实现
 - [ ] deliver 全绿，且你**亲手复跑过一次**

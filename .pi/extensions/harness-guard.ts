@@ -6,14 +6,14 @@
 //      （pi 原生 ctx.ui.confirm 弹确认框：批准放行，拒绝/超时 = 拦截）
 //   3. .harness/forbidden.txt —— 用户可编辑禁区矩阵，逐行命中即拒
 //   4. HC-GATE —— .harness/tasks/current.md 存在未勾选确认项（- [ ]）时，
-//      拒绝对源码文件的 edit/write（人工审批 1 未过禁止开工——防“按建议值自勾开工 → 回滚重建”，
-//      2026-11-30 T3b 复盘最大单点浪费 ~40min）；文档/规格/.harness/.pi 仍可改，不阻 propose 段
+//      拒绝对源码文件的 edit/write（人工审批 1 未过禁止开工——防“按建议值自勾开工 → 回滚重建”——实测曾为最大单点浪费）；文档/规格/.harness/.pi 仍可改，不阻 propose 段
 // 无 UI（print/json 模式）时 ASK 类 fail-closed：无法弹窗确认 = 拦截。
 // forbidden.txt 加行即生效，无需改代码。
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 
 // 确认框超时（毫秒）：超时视为拒绝（fail-closed，不让 agent 无限等待）
 const CONFIRM_TIMEOUT_MS = 120_000;
@@ -64,27 +64,25 @@ function firstMatch(patterns: RegExp[], cmd: string): RegExp | undefined {
   return undefined;
 }
 
-// HC-GATE：人工审批 1 未通过 = 存在未勾选项，或勾选项无「用户回复：」证据
-// （2026-11-30 评审 P1-2：只判 [ ] 拦不住“按建议值自勾”——勾选行必须带用户回复摘要，与 deliver.sh 同规则）
-function hcPending(): boolean {
+// HC-GATE：人工审批 1 未通过——判定单源在 scripts/tasklist.sh --audit（exit 1 = 未通过），
+// 本处只做调用与呈报，不内联复刻判定循环（复刻实现=漂移源，fingerprint.sh 已有同型判例）；
+// 勾选行需带「用户回复：<摘要>」证据，口径契约见 tasklist.sh 头注释。
+// 失败态：current.md 存在而判定面不可用（脚本缺失/执行异常 rc≠1）= fail-closed 拦截，
+// 防坏安装静默解除防线；无 current.md（Direct 模式）仍放行。
+function hcAudit(): { blocked: boolean; detail: string } {
+  try { statSync(".harness/tasks/current.md"); } catch { return { blocked: false, detail: "" }; }
   try {
-    const lines = readFileSync(".harness/tasks/current.md", "utf8").split(/\r?\n/);
-    let inHC = false;
-    for (const l of lines) {
-      if (/^#{1,3}\s*Human Confirmation/i.test(l)) { inHC = true; continue; }
-      if (/^#/.test(l)) inHC = false;
-      if (/^- \[ \]/.test(l)) return true; // 未勾选（全局，与 deliver ① 一致）
-      // 仅 HC 节内：勾选无「用户回复：」证据 = 无痕自勾（Verification 等其它节的 [x] 是执行自勾，不拦）
-      if (inHC && /^- \[[xX]\]/.test(l) && !/用户回复[:：]\s*\S/.test(l)) return true;
-    }
-    return false;
-  } catch {
-    return false; // 无 current.md（Direct 模式）不阻塞
+    execFileSync("bash", ["scripts/tasklist.sh", "--audit"], { encoding: "utf8" });
+    return { blocked: false, detail: "" };
+  } catch (e) {
+    const err = e as { status?: number; stdout?: string };
+    if (err.status === 1) return { blocked: true, detail: String(err.stdout ?? "").trim() };
+    return { blocked: true, detail: "HC_AUDIT_UNAVAILABLE：scripts/tasklist.sh 无法执行（harness 安装残缺，先修复再编辑源码）" };
   }
 }
 
 // 受保护面判定：源码/测试/脚本文件的修改需审批先行；文档（*.md）与规格目录（.harness/ .pi/ docs/）放行。
-// 目录用前缀/路径段锚定（评审 P3-1：子串匹配会让 src/docs/render.ts 这类路径误放行）。
+// 目录用前缀/路径段锚定（子串匹配会让 src/docs/render.ts 这类路径误放行）。
 // 已知限制：bash 重定向/sed -i 可绕过——拦 edit/write 是拦无意违规，不防刻意绕过（软约束，AGENTS.md 已声明）。
 function isProtectedSource(p: string): boolean {
   if (!p) return false;
@@ -99,11 +97,20 @@ export default function (pi: ExtensionAPI) {
     // HC-GATE：edit/write 目标为源码且审批未完整 → 拦截（deliver 的 HC 校验只拦交付，这里拦开工）
     if (isToolCallEventType("edit", event) || isToolCallEventType("write", event)) {
       const path = (event.input as { path?: string }).path ?? "";
-      if (hcPending() && isProtectedSource(path)) {
-        return {
-          block: true,
-          reason: `harness HC-GATE：.harness/tasks/current.md 审批未完整（存在未勾选项，或勾选行缺「用户回复：<摘要>」证据）——禁止修改源码文件 ${path}。请等用户逐项回复 HC 清单、勾选并附回复摘要后重试（见 AGENTS.md 三段式流程；禁止按“建议值”自勾开工）。`,
-        };
+      // 先判受保护面再跑审批判定：不拦的路径（文档/规格）不付判定子进程开销
+      if (isProtectedSource(path)) {
+        const hc = hcAudit();
+        if (hc.blocked) {
+          const offenders = hc.detail
+            .split(/\r?\n/)
+            .filter((l) => l && !/^pending=\d+$/.test(l) && !/^noreply=\d+$/.test(l))
+            .slice(0, 5)
+            .join("\n");
+          return {
+            block: true,
+            reason: `harness HC-GATE：.harness/tasks/current.md 审批未完整（存在未勾选项，或勾选行缺「用户回复：<摘要>」证据；判定单源 scripts/tasklist.sh --audit）——禁止修改源码文件 ${path}。请等用户逐项回复 HC 清单、勾选并附回复摘要后重试（见 AGENTS.md 三段式流程；禁止按“建议值”自勾开工）。${offenders ? "\n未通过条目：\n" + offenders : ""}`,
+          };
+        }
       }
       return; // edit/write 无其他闸门
     }
