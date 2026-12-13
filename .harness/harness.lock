@@ -1,5 +1,5 @@
 # pi-coding-harness 装机标记 —— 安装器自动生成/更新，请勿手改（升级判定基线；建议随仓提交）
-harness-version: 0.2.0
+harness-version: 0.2.1
 .harness/tasks/task-template.md	403000141_3374
 .pi/agents/code-reviewer.md	3708332985_2457
 .pi/agents/qa.md	2275626666_1293
@@ -30,4 +30,5 @@ scripts/taskid-leak.sh	1021978247_6117
 scripts/tasklist.sh	804521380_3943
 scripts/verify-cache.sh	3176557104_2261
 scripts/verify.sh	1867809355_9480
-USAGE.md	190715168_17669
+tests/harness_test.sh	1396025642_124113
+USAGE.md	1207813521_17931
