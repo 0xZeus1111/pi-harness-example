@@ -1,0 +1,1 @@
+acceptance-evidence	node docs/examples/acceptance-evidence/check.mjs docs/examples/acceptance-evidence/fixtures/label.criteria.json "$EVIDENCE_REPORT"

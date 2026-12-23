@@ -1,0 +1,1 @@
+{"results":{"tool":{"name":"okproof-playwright"},"summary":{"tests":1},"tests":[{"name":"shape is circle [okproof:92.shape]","status":"passed","extra":{"assertions":1}}]}}
