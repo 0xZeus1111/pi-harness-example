@@ -1,0 +1,1 @@
+{"results":{"tool":{"name":"okproof-playwright"},"summary":{"tests":1},"tests":[{"name":"color is blue [okproof:91.color]","status":"passed","extra":{"assertions":1},"flaky":true}]}}
